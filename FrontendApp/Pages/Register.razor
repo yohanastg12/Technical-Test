@@ -1,0 +1,146 @@
+@page "/register"
+@using System.Net.Http.Json
+@inject NavigationManager NavManager
+@inject HttpClient Http
+
+<PageTitle>Registrasi - Sistem HR</PageTitle>
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow" style="border-radius: 20px; border: none; overflow: hidden;">
+                <div class="card-header bg-success text-white text-center">
+                    <h4>Buat Akun Baru</h4>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Username</label>
+                        <!-- Form dinonaktifkan saat sedang loading -->
+                        <input type="text" class="form-control" @bind="regUsername" placeholder="Masukkan username..." disabled="@isLoading" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Password</label>
+                        <input type="password" class="form-control" @bind="regPassword" placeholder="Masukkan password..." disabled="@isLoading" />
+                    </div>
+                    
+                    <button class="btn btn-success w-100 mb-3" @onclick="HandleRegister" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <!-- Ikon loading berputar (Spinner) -->
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                            <span>Memproses...</span>
+                        }
+                        else
+                        {
+                            <span>Daftar Sekarang</span>
+                        }
+                    </button>
+                    
+                    <div class="text-center">
+                        <span>Sudah memiliki akun? </span>
+                        <a href="/login" class="text-decoration-none">Masuk di sini</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pop-up Notifikasi Kustom di Tengah Layar -->
+@if (showNotification)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.6);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header @(isSuccess ? "bg-success text-white" : "bg-danger text-white")">
+                    <h5 class="modal-title">@(isSuccess ? "Berhasil" : "Pemberitahuan")</h5>
+                </div>
+                <div class="modal-body text-center mt-4 mb-4">
+                    <p class="fs-5">@notificationMessage</p>
+                </div>
+                <div class="modal-footer justify-content-center">
+                    <button class="btn btn-primary px-4" @onclick="CloseNotification">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string regUsername = "";
+    private string regPassword = "";
+    
+    // Variabel pengontrol tampilan UI
+    private bool isLoading = false;
+    private bool showNotification = false;
+    private string notificationMessage = "";
+    private bool isSuccess = false;
+
+    public class RegisterRequest
+    {
+        public string Username { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+
+    private async Task HandleRegister()
+    {
+        if (string.IsNullOrWhiteSpace(regUsername) || string.IsNullOrWhiteSpace(regPassword))
+        {
+            TampilkanNotifikasi("Username dan Password tidak boleh kosong!", false);
+            return;
+        }
+
+        isLoading = true;
+        StateHasChanged(); 
+
+        var requestData = new RegisterRequest 
+        { 
+            Username = regUsername, 
+            Password = regPassword 
+        };
+        
+        try
+        {
+            await Task.Delay(1000); 
+
+            var response = await Http.PostAsJsonAsync("http://localhost:5076/api/auth/register", requestData);
+
+            if (response.IsSuccessStatusCode)
+            {
+                TampilkanNotifikasi($"Registrasi berhasil! Akun '{regUsername}' siap digunakan.", true);
+            }
+            else
+            {
+                TampilkanNotifikasi("Pendaftaran gagal. Terdapat kemungkinan username sudah terdaftar.", false);
+            }
+        }
+        catch (Exception ex)
+        {
+            TampilkanNotifikasi("Koneksi ke server gagal. Pastikan Backend API sedang berjalan.", false);
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void TampilkanNotifikasi(string pesan, bool statusSukses)
+    {
+        notificationMessage = pesan;
+        isSuccess = statusSukses;
+        showNotification = true;
+    }
+
+    private void CloseNotification()
+    {
+        // Tutup pop-up
+        showNotification = false;
+        
+        // Jika pendaftaran sukses, pindah ke halaman login
+        if (isSuccess)
+        {
+            NavManager.NavigateTo("/login");
+        }
+    }
+}

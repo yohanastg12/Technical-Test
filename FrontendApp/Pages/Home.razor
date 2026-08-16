@@ -1,0 +1,38 @@
+﻿@page "/welcome"
+@inject NavigationManager NavManager
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Welcome</PageTitle>
+
+<div class="container text-center">
+    <h1 class="display-1 fw-bold text-primary mb-3" style="letter-spacing: 2px;">
+        WELCOME
+    </h1>
+    
+    <!-- Menampilkan nama pengguna yang login -->
+    <h4 class="text-secondary mb-5">
+        Halo, @(string.IsNullOrEmpty(namaUser) ? "..." : namaUser)!!!!!
+    </h4>
+    
+</div>
+
+@code {
+    private string namaUser = "";
+
+    // Fungsi ini otomatis berjalan sesaat setelah halaman selesai dimuat (dirender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Mengambil nama yang dititipkan saat login tadi
+            var storedName = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "username");
+            
+            if (!string.IsNullOrEmpty(storedName))
+            {
+                namaUser = storedName;
+                StateHasChanged(); 
+            }
+        }
+    }
+
+}

@@ -1,0 +1,193 @@
+@page "/login"
+@using System.Net.Http.Json
+@inject NavigationManager NavManager
+@inject HttpClient Http
+@inject IJSRuntime JSRuntime 
+
+<PageTitle>Login - Sistem HR</PageTitle>
+
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow" style="border-radius: 20px; border: none; overflow: hidden;">
+                <div class="card-header bg-primary text-white text-center">
+                    <h4>Login</h4>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Username</label>
+                        <!-- Form dinonaktifkan saat sedang loading -->
+                        <input type="text" class="form-control" @bind="loginUsername" placeholder="Masukkan username Anda..." disabled="@isLoading" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Password</label>
+                        <input type="password" class="form-control" @bind="loginPassword" placeholder="Masukkan password Anda..." disabled="@isLoading" />
+                    </div>
+                    
+                    <button class="btn btn-primary w-100 mb-3" @onclick="HandleLogin" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <!-- Ikon loading berputar (Spinner) -->
+                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                            <span>Memproses...</span>
+                        }
+                        else
+                        {
+                            <span>Masuk</span>
+                        }
+                    </button>
+                    
+                    <div class="text-center">
+                        <span>Belum punya akun? </span>
+                        <a href="/register" class="text-decoration-none">Daftar di sini</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pop-up Notifikasi Kustom di Tengah Layar -->
+@if (showNotification)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.6);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header @(isSuccess ? "bg-success" : "bg-danger") text-white">
+                    <h5 class="modal-title">@(isSuccess ? "Berhasil" : "Pemberitahuan")</h5>
+                </div>
+                <div class="modal-body text-center mt-4 mb-4">
+                    <p class="fs-5">@notificationMessage</p>
+                </div>
+                <div class="modal-footer justify-content-center">
+                    <button class="btn btn-primary px-4" @onclick="CloseNotification">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string loginUsername = "";
+    private string loginPassword = "";
+    
+    // Variabel untuk menghitung jumlah kegagalan (LoginFailed = 0)
+    private int failedAttempts = 0;
+
+    // Variabel pengontrol tampilan UI
+    private bool isLoading = false;
+    private bool showNotification = false;
+    private string notificationMessage = "";
+    private bool isSuccess = false;
+    private bool isLockedOut = false; 
+
+    public class LoginRequest
+    {
+        public string Username { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+
+    public class LoginResponse
+    {
+        public string Token { get; set; } = "";
+    }
+
+    private async Task HandleLogin()
+    {
+        // Check Input
+        if (string.IsNullOrWhiteSpace(loginUsername) || string.IsNullOrWhiteSpace(loginPassword))
+        {
+            TampilkanNotifikasi("Username dan Password harus diisi!", false);
+            return;
+        }
+
+        isLoading = true;
+        StateHasChanged();
+
+        var requestData = new LoginRequest 
+        { 
+            Username = loginUsername, 
+            Password = loginPassword 
+        };
+
+        try
+        {
+            await Task.Delay(1000);
+
+            // Submit Login
+            var response = await Http.PostAsJsonAsync("http://localhost:5076/api/auth/login", requestData);
+
+            // is the user available?
+            if (response.IsSuccessStatusCode)
+            {
+                // Alur "Yes"
+                var result = await response.Content.ReadFromJsonAsync<LoginResponse>();
+                
+                if (result != null && !string.IsNullOrEmpty(result.Token))
+                {
+                    // Menyimpan Token JWT ke Local Storage Browser
+                    await JSRuntime.InvokeVoidAsync("localStorage.setItem", "authToken", result.Token);
+                    
+                    await JSRuntime.InvokeVoidAsync("localStorage.setItem", "username", loginUsername);
+                    
+                    failedAttempts = 0;
+                    TampilkanNotifikasi("Login berhasil!", true);
+                }
+            }
+            else
+            {
+                // Alur "No"
+                
+                // LoginFailed++
+                failedAttempts++;
+                
+                // Output Notification failed to login
+                TampilkanNotifikasi("Username atau Password salah, silahkan coba lagi", false);
+                
+                // LoginFailed > 3?
+                if (failedAttempts > 3)
+                {
+                    // Alur "Yes": Tandai untuk diarahkan ke Lock Screen setelah pop-up ditutup
+                    isLockedOut = true;
+                }
+                else
+                {
+                    // Alur "No": Kembali ke (1)
+                    isLockedOut = false;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            TampilkanNotifikasi("Koneksi ke server gagal. Pastikan Backend API sedang berjalan.", false);
+            Console.WriteLine($"Error detail: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void TampilkanNotifikasi(string pesan, bool statusSukses)
+    {
+        notificationMessage = pesan;
+        isSuccess = statusSukses;
+        showNotification = true;
+    }
+
+    private void CloseNotification()
+    {
+        showNotification = false;
+        
+        if (isSuccess)
+        {
+            // Menuju halaman Welcome
+            NavManager.NavigateTo("/welcome");
+        }
+        else if (isLockedOut)
+        {
+            // Menuju halaman Lock Screen (setelah klik OK pada pop-up di kegagalan ke-4 atau lebih besar dari 3)
+            NavManager.NavigateTo("/lockscreen");
+        }
+    }
+}
